@@ -1,0 +1,17 @@
+# Firmware build artifacts
+build/
+
+# KiCad temporary, cache, backup, and local session files
+*.kicad_prl
+*-backups/
+rescue-backup/
+fp-info-cache
+_autosave-*
+*.lck
+*.bak
+*.000
+*.bck
+*.kicad_pcb-bak
+*.kicad_sch-bak
+~*.lck
+report.txt

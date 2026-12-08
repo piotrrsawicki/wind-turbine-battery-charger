@@ -65,8 +65,11 @@ ELF      := $(BUILD_DIR)/$(TARGET).elf
 HEX      := $(BUILD_DIR)/$(TARGET).hex
 LSS      := $(BUILD_DIR)/$(TARGET).lss
 TEST_BIN := $(BUILD_DIR)/test
+SIM_BIN  := $(BUILD_DIR)/sim_regulator
+SIM_INC  ?= /usr/include/simavr
+SIM_ARGS ?=
 
-.PHONY: all size disasm test flash upload fuses read-fuses clean help
+.PHONY: all size disasm test sim flash upload fuses read-fuses clean help
 
 # --- Build Targets ---
 all: $(HEX) size
@@ -98,6 +101,13 @@ $(TEST_BIN): test.c | $(BUILD_DIR)
 test: $(TEST_BIN)
 	./$<
 
+# --- simavr Firmware Simulation ---
+$(SIM_BIN): sim/sim_regulator.c | $(BUILD_DIR)
+	$(HOST_CC) -std=c99 -O2 -Wall -Wextra -Werror -I$(SIM_INC) $< -o $@ -lsimavr -lm
+
+sim: $(ELF) $(SIM_BIN)
+	./$(SIM_BIN) --elf $(ELF) $(SIM_ARGS)
+
 # --- Programming Targets ---
 flash: $(HEX)
 	$(AVRDUDE) $(AVRDUDE_FLAGS) -U flash:w:$<:i
@@ -123,6 +133,7 @@ help:
 	@printf "  size        Show Flash and SRAM usage\n"
 	@printf "  disasm      Generate disassembly listing (%s)\n" "$(LSS)"
 	@printf "  test        Build and run host ADC threshold checker (test.c)\n"
+	@printf "  sim         Build firmware & run simavr testbench (pass SIM_ARGS=... to customize)\n"
 	@printf "  clean       Remove %s/\n" "$(BUILD_DIR)"
 	@printf "\nOverridable variables:\n"
 	@printf "  MCU=%s AVRDUDE_MCU=%s F_CPU=%s\n" "$(MCU)" "$(AVRDUDE_MCU)" "$(F_CPU)"

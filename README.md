@@ -83,11 +83,14 @@ Because clamping happens directly on `pwm_duty`, the controller has zero integra
 * `avrdude`
 * `make`
 * `gcc` (optional, for the host-side threshold checker `make test`)
+* `libsimavr-dev` (optional, for full ATtiny45 firmware simulation via `make sim`)
 
 On Debian/Ubuntu:
 
 ```bash
 sudo apt install gcc-avr avr-libc binutils-avr avrdude make
+# Optional: for simavr firmware simulation
+sudo apt install libsimavr-dev
 ```
 
 ### Common Commands
@@ -98,6 +101,12 @@ make
 
 # Verify quantized 10-bit ADC thresholds on the host (compiles & runs test.c)
 make test
+
+# Run full ATtiny45 simavr simulation suite (all 5 scenarios, incl. 1-hour charge cycle)
+make sim
+
+# Run a single scenario and export CSV telemetry + GTKWave VCD waveform
+make sim SIM_ARGS="--scenario closed_loop --csv build/closed_loop.csv --vcd build/closed_loop.vcd"
 
 # Build and upload firmware to ATtiny45 (default programmer: usbasp)
 make flash
@@ -139,9 +148,37 @@ make PROGRAMMER=usbtiny AVRDUDE_PORT=usb BITCLOCK=100 flash
 | `LFUSE` | `0x62` | Low fuse byte |
 | `HFUSE` | `0xdc` | High fuse byte |
 
+## Simulation (`simavr`)
+
+`sim/sim_regulator.c` executes the exact compiled `build/regulator.elf` on `simavr`'s `attiny45` core at 1 MHz (5.0 V `VCC`), feeding ADC2 voltages through the `D3` + `R5`/`R6` divider model while monitoring `PB0` (`OC0A` PWM), `PB1` (status LED `D2`), and the watchdog timer:
+
+* `startup` — Verifies the 5 non-blocking reset flashes on `PB1` while PWM regulation is already active on `PB0`.
+* `emergency` — Verifies immediate 100% dump load and solid status LED on a `>= 15.0 V` overvoltage spike, followed by smooth ramp-down recovery.
+* `charge_cycle` — Runs a full >1-hour virtual Bulk → Absorption (1 h) → Float → Re-bulk cycle in a few seconds, checking stage thresholds, glitch immunity, and LED patterns.
+* `ripple_rejection` — Injects a 1.8 Vpp 245.1 Hz square-wave ripple (peaking above 15.0 V) to verify the 16-sample synchronous ADC average cleanly rejects switching ripple.
+* `closed_loop` — Couples the firmware to a physical wind-turbine + 12 V AGM battery (`R_ESR = 40 mΩ`) + dump-load (`0.35 Ω`) model across calm wind, steady 22 A charging, 38 A storm gusts, and wind lulls.
+
+### Example Invocations
+
+```bash
+# Run all 5 automated verification scenarios
+make sim
+
+# List available scenarios and CLI options
+make sim SIM_ARGS="--list"
+make sim SIM_ARGS="--help"
+
+# Run a single scenario
+make sim SIM_ARGS="--scenario charge_cycle"
+
+# Run a single scenario and export CSV telemetry + GTKWave VCD waveform
+make sim SIM_ARGS="--scenario closed_loop --csv build/closed_loop.csv --vcd build/closed_loop.vcd"
+```
+
 ## Project Files
 
 * `regulator.c` — ATtiny45 firmware source.
-* `Makefile` — Build, test, disassembly, fuse, and flash targets.
+* `Makefile` — Build, test, simulation, disassembly, fuse, and flash targets.
 * `test.c` — Small host utility to inspect quantized ADC counts after editing voltage, diode drop, or divider constants.
+* `sim/sim_regulator.c` — `simavr` hardware-in-the-loop testbench and scenario suite.
 * `hw/kicad-project/` — KiCad 7 hardware project (schematic `regulator.kicad_sch`, PCB layout `regulator.kicad_pcb`, and project symbol library).
